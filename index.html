@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2026 縣市長選舉地圖</title>
+  <meta name="description" content="115年（2026）地方選舉直轄市長及縣市長得票數與政黨得票數，以鄉鎮市區／縣市地圖呈現。">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="title-block">
+      <h1>115年 直轄市長及縣市長選舉</h1>
+      <p class="meta" id="meta">載入中…</p>
+    </div>
+    <div class="controls">
+      <div class="seg" role="radiogroup" aria-label="地圖模式">
+        <button type="button" role="radio" data-mode="town" aria-checked="true">鄉鎮市區</button>
+        <button type="button" role="radio" data-mode="county" aria-checked="false">縣市</button>
+      </div>
+      <button type="button" class="btn" id="reset">重設縮放</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="map-wrap" id="mapWrap" aria-label="台灣行政區開票地圖">
+      <svg id="map" viewBox="0 0 760 960" role="img" aria-label="各行政區領先政黨地圖"></svg>
+      <div class="tooltip" id="tooltip" hidden></div>
+      <p class="hint">滑鼠移到行政區查看得票；點選縣市可放大；滾輪或雙指縮放</p>
+    </section>
+
+    <aside class="side">
+      <section class="card">
+        <h2>全國政黨得票數 <small>縣市長選舉</small></h2>
+        <div id="national"></div>
+      </section>
+
+      <section class="card">
+        <h2>縣市長 <small id="seatLabel">領先縣市數</small></h2>
+        <div id="seats"></div>
+      </section>
+
+      <section class="card">
+        <h2>圖例 <small>顏色＝領先政黨，深淺＝與第二名差距</small></h2>
+        <div id="legend"></div>
+      </section>
+
+      <section class="card" id="detailCard">
+        <h2 id="detailTitle">詳細資料</h2>
+        <div id="detail"></div>
+      </section>
+
+      <details class="card">
+        <summary><h2>縣市一覽表</h2></summary>
+        <div id="countyTable"></div>
+      </details>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    資料來源：<a href="https://vote.cec.gov.tw/2026-local/zh-TW/indexM.html" target="_blank" rel="noopener">中央選舉委員會計票資訊查詢網站</a>（開票結果以中選會公告為準）。
+    行政區界：內政部國土測繪中心，經 <a href="https://github.com/dkaoster/taiwan-atlas" target="_blank" rel="noopener">taiwan-atlas</a> 轉製。
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="data/towns.js"></script>
+  <script src="data/results.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
