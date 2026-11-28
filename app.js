@@ -205,27 +205,30 @@
     if (ev.pointerType === "mouse") hideTooltip();
   }
 
-  // ---- 觸控 ----
-  //  點一下：浮起並固定顯示，點其他地方（或地圖空白處）收起
+  // ---- 觸控（使用 touch 事件，所有手機瀏覽器都支援）----
+  //  點一下：浮起並顯示資料（下方詳細資料同步更新），點其他地方收起
   //  按住：按著時浮起顯示，手指離開即收起
-  //  已選取的區域再點一次：縣市模式＝放大該縣市；鄉鎮模式＝捲到下方完整資料
+  //  拖曳／雙指縮放：只移動地圖，不顯示
   const HOLD_MS = 350, MOVE_TOL = 10;
-  let gesture = null;   // { f, x, y, timer, held, moved }
-  let selected = null;  // 點一下後固定顯示的行政區
+  let gesture = null;    // { f, x, y, timer, held, moved }
+  let selected = null;   // 點一下後顯示中的行政區
+  let lastTouchAt = 0;   // 觸控後瀏覽器會補發 click，用來忽略它
   const areaOf = (el) => (el && el.classList && el.classList.contains("area") ? el.__data__ : null);
-  const sameArea = (a, b) => a && b && featCode(a) === featCode(b);
-  const touchHint = () => (mode === "county" ? "再點一次放大此縣市" : "再點一次查看完整資料");
+  const cap = { capture: true, passive: true };
 
-  window.addEventListener("pointerdown", (ev) => {
-    if (ev.pointerType === "mouse") return;
-    if (gesture) { // 第二根手指（雙指縮放）：取消手勢
-      clearTimeout(gesture.timer);
-      gesture.moved = true;
-      if (gesture.held) hideTooltip();
+  window.addEventListener("touchstart", (ev) => {
+    lastTouchAt = Date.now();
+    if (ev.touches.length > 1) { // 第二根手指：雙指縮放
+      if (gesture) {
+        clearTimeout(gesture.timer);
+        gesture.moved = true;
+        if (gesture.held) hideTooltip();
+      }
       return;
     }
+    const t = ev.touches[0];
     const f = areaOf(ev.target);
-    gesture = { f, x: ev.clientX, y: ev.clientY, held: false, moved: false, timer: null };
+    gesture = { f, x: t.clientX, y: t.clientY, held: false, moved: false, timer: null };
     if (f) {
       gesture.timer = setTimeout(() => {
         if (!gesture || gesture.moved) return;
@@ -233,38 +236,37 @@
         show(f, gesture.x, gesture.y, true);
       }, HOLD_MS);
     }
-  }, true);
+  }, cap);
 
-  window.addEventListener("pointermove", (ev) => {
-    if (!gesture || ev.pointerType === "mouse" || gesture.moved) return;
-    if (Math.hypot(ev.clientX - gesture.x, ev.clientY - gesture.y) > MOVE_TOL) {
+  window.addEventListener("touchmove", (ev) => {
+    if (!gesture || gesture.moved) return;
+    const t = ev.touches[0];
+    if (t && Math.hypot(t.clientX - gesture.x, t.clientY - gesture.y) > MOVE_TOL) {
       gesture.moved = true; // 變成拖曳地圖
       clearTimeout(gesture.timer);
       hideTooltip();
+      selected = null;
     }
-  }, true);
+  }, cap);
 
-  function endGesture(ev) {
-    if (!gesture || ev.pointerType === "mouse") return;
+  function touchEnded(ev) {
+    lastTouchAt = Date.now();
+    if (!gesture || ev.touches.length > 0) return; // 還有手指在螢幕上
     const g = gesture;
     gesture = null;
     clearTimeout(g.timer);
-    if (g.held) { // 按住後放開：收起
+    if (g.held || g.moved || ev.type === "touchcancel") { // 按住後放開、拖曳、被系統中斷：收起
       clearAll();
-    } else if (g.moved || ev.type === "pointercancel") {
-      // 拖曳或縮放：已在移動時收起
-      selected = null;
-    } else if (!g.f) { // 點到其他地方：收起
+    } else if (!g.f) { // 點到地圖空白處或頁面其他地方：收起
       clearAll();
-    } else if (sameArea(selected, g.f)) { // 再點一次已選取的區域
-      activate(g.f);
-    } else { // 點一下：浮起並固定顯示
+    } else { // 點一下：浮起並顯示
       selected = g.f;
-      show(g.f, g.x, g.y, true, touchHint());
+      show(g.f, g.x, g.y, true);
+      pinFeature(g.f);
     }
   }
-  window.addEventListener("pointerup", endGesture, true);
-  window.addEventListener("pointercancel", endGesture, true);
+  window.addEventListener("touchend", touchEnded, cap);
+  window.addEventListener("touchcancel", touchEnded, cap);
   svg.on("contextmenu", (ev) => ev.preventDefault());
 
   function progressText(b) {
@@ -305,25 +307,14 @@
       <div class="tt-foot">${marginText(s)}</div>`;
   }
 
-  // ---- 點選 ----
+  // ---- 點選（滑鼠）：在側欄固定顯示，不切換模式 ----
   function onClick(ev, f) {
-    if (ev.pointerType && ev.pointerType !== "mouse") return; // 觸控由上方手勢處理
-    activate(f);
+    if (Date.now() - lastTouchAt < 1000) return; // 觸控後補發的 click，已由觸控處理
+    pinFeature(f);
   }
 
-  function activate(f) {
-    if (mode === "county") {
-      clearAll();
-      setMode("town");
-      pin({ type: "county", code: f.properties.COUNTYCODE });
-      zoomToFeature(f);
-    } else {
-      pin({ type: "town", code: f.properties.TOWNCODE });
-      if (selected) { // 觸控：捲到下方詳細資料
-        clearAll();
-        document.getElementById("detailCard").scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    }
+  function pinFeature(f) {
+    pin(isTown(f) ? { type: "town", code: f.properties.TOWNCODE } : { type: "county", code: f.properties.COUNTYCODE });
   }
 
   function pin(p) {
@@ -433,7 +424,6 @@
     const el = document.getElementById("countyTable");
     el.innerHTML = h + "</tbody></table>";
     el.querySelectorAll("tr[data-cc]").forEach((tr) => tr.addEventListener("click", () => {
-      setMode("town");
       focusCounty(tr.dataset.cc);
     }));
   }
@@ -505,7 +495,7 @@
   }
 
   if (window.matchMedia("(hover: none)").matches) {
-    document.querySelector(".hint").textContent = "點一下查看・按住預覽、放開收起・選取後再點一次放大";
+    document.querySelector(".hint").textContent = "點一下查看、點其他地方收起・按住預覽、放開收起・雙指縮放";
   }
 
   drawAreas();
