@@ -298,6 +298,11 @@ details.card[open] summary { margin-bottom: 10px; }
 .tooltip { max-height: 46%; overflow: hidden; } /* 不超過地圖約一半高，避免蓋住點選的位置 */
 .tooltip.pinned { border-color: var(--ink-3); } /* 固定的資訊框也可穿透，點到後面的地圖 */
 .tt-more { margin-top: 6px; color: var(--ink-3); font-size: 11px; }
+.tooltip.scroll { /* 手機固定的資訊框：框內可滑動，滑到底不會帶動頁面 */
+  pointer-events: auto; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+.tooltip.scroll.overflow::after { position: sticky; display: block; bottom: -10px; margin: -18px -12px -10px; }
 .tooltip.overflow::after { /* 內容超過高度時底部淡出 */
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 18px;
   border-radius: 0 0 10px 10px; background: linear-gradient(transparent, var(--surface));

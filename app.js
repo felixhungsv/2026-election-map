@@ -435,6 +435,8 @@
       if (se && !String(se.type).startsWith("touch") && !selected) hideTooltip();
       else followAnchor();
     });
+  // 手機有固定的資訊框時，地圖不跟著拖曳／縮放（手指滑動留給資訊框）
+  zoom.filter((ev) => !(selected && String(ev.type).startsWith("touch")) && (!ev.ctrlKey || ev.type === "wheel") && !ev.button);
   svg.call(zoom).on("dblclick.zoom", null);
 
   function zoomToFeature(f) {
@@ -491,6 +493,8 @@
     hoverLayer.append("path").attr("class", "lifted").attr("d", pathOf(f)(f)).attr("fill", fillOf(f));
     tip.innerHTML = view().tooltip(f) + (sticky ? '<div class="tt-more">完整資料見「詳細」分頁</div>' : "");
     tip.classList.toggle("pinned", sticky);
+    tip.classList.toggle("scroll", sticky && isTouch); // 手機固定的資訊框：可在框內滑動看完整內容
+    tip.scrollTop = 0;
     tip.hidden = false;
     anchor = { pt: clientToMap(clientX, clientY), touch: isTouch };
     positionTip(clientX, clientY, isTouch);
@@ -569,6 +573,7 @@
     const t = ev.touches[0];
     const f = areaOf(ev.target);
     gesture = { f, x: t.clientX, y: t.clientY, t0: Date.now(), held: false, moved: false, timer: null,
+      inTip: !tip.hidden && tip.contains(ev.target),
     };
     if (f) {
       gesture.timer = setTimeout(() => {
@@ -597,6 +602,7 @@
     const quick = Date.now() - g.t0 < TAP_MAX;
     if (g.held && !(quick && !g.moved)) { // 按住後放開：收起
       clearAll();
+    } else if (g.inTip) { // 在資訊框內點或滑動：保留
     } else if (g.moved || ev.type === "touchcancel") { // 單純拖曳／縮放：不改變目前顯示
       followAnchor();
     } else if (!g.f) { // 點到地圖空白處或頁面其他地方：收起
