@@ -3,14 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>2026 縣市長選舉地圖</title>
-  <meta name="description" content="115年（2026）地方選舉直轄市長及縣市長得票數與政黨得票數，以鄉鎮市區／縣市地圖呈現。">
-  <link rel="stylesheet" href="style.css?v=5">
+  <title>2026 地方選舉開票地圖</title>
+  <meta name="description" content="115年（2026）地方選舉開票地圖：直轄市長及縣市長、直轄市議員及縣市議員得票數、政黨得票數與議員席次，以鄉鎮市區／縣市地圖呈現。">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
+  <nav class="tabs" role="tablist" aria-label="選舉類別">
+    <button type="button" role="tab" data-tab="mayor" aria-selected="true">縣市長</button>
+    <button type="button" role="tab" data-tab="council" aria-selected="false">縣市議員</button>
+  </nav>
+
   <header class="top">
     <div class="title-block">
-      <h1>115年 直轄市長及縣市長選舉</h1>
+      <h1 id="title">115年 直轄市長及縣市長選舉</h1>
       <p class="meta" id="meta">載入中…</p>
     </div>
     <div class="controls">
@@ -22,43 +27,52 @@
     </div>
   </header>
 
-  <main class="layout">
+  <main class="layout" role="tabpanel">
     <section class="map-wrap" id="mapWrap" aria-label="台灣行政區開票地圖">
       <svg id="map" viewBox="0 0 760 960" role="img" aria-label="各行政區領先政黨地圖"></svg>
       <div class="tooltip" id="tooltip" hidden></div>
-      <p class="hint">滑鼠移到行政區查看得票；點選可在右側固定顯示；滾輪或雙指縮放</p>
+      <p class="hint">滑鼠移到行政區預覽；點一下在右側「詳細」分頁顯示完整資料；滾輪縮放</p>
     </section>
 
     <aside class="side">
-      <section class="card">
-        <h2>全國政黨得票數 <small>縣市長選舉</small></h2>
-        <div id="national"></div>
-      </section>
+      <nav class="side-tabs" role="tablist" aria-label="側欄內容">
+        <button type="button" role="tab" id="sideTabAnalysis" data-side="analysis" aria-controls="panelAnalysis" aria-selected="true">政黨分析</button>
+        <button type="button" role="tab" id="sideTabDetail" data-side="detail" aria-controls="panelDetail" aria-selected="false">地區詳細</button>
+      </nav>
+
+      <div class="side-panel" id="panelAnalysis" role="tabpanel" aria-labelledby="sideTabAnalysis">
+        <section class="card">
+          <h2 id="c1Title"></h2>
+          <div id="c1"></div>
+        </section>
+
+        <section class="card">
+          <h2 id="c2Title"></h2>
+          <div id="c2"></div>
+        </section>
+
+        <details class="card">
+          <summary><h2>縣市一覽表</h2></summary>
+          <div id="countyTable"></div>
+        </details>
+      </div>
+
+      <div class="side-panel" id="panelDetail" role="tabpanel" aria-labelledby="sideTabDetail" hidden>
+        <section class="card" id="detailCard">
+          <h2 id="detailTitle">詳細資料</h2>
+          <div id="detail"></div>
+        </section>
+      </div>
 
       <section class="card">
-        <h2>縣市長 <small id="seatLabel">領先縣市數</small></h2>
-        <div id="seats"></div>
-      </section>
-
-      <section class="card">
-        <h2>圖例 <small>顏色＝領先政黨，深淺＝與第二名差距</small></h2>
+        <h2>圖例 <small id="legendNote"></small></h2>
         <div id="legend"></div>
       </section>
-
-      <section class="card" id="detailCard">
-        <h2 id="detailTitle">詳細資料</h2>
-        <div id="detail"></div>
-      </section>
-
-      <details class="card">
-        <summary><h2>縣市一覽表</h2></summary>
-        <div id="countyTable"></div>
-      </details>
     </aside>
   </main>
 
   <footer class="foot">
-    資料來源：<a href="https://vote.cec.gov.tw/2026-local/zh-TW/indexM.html" target="_blank" rel="noopener">中央選舉委員會計票資訊查詢網站</a>（開票結果以中選會公告為準）。
+    資料來源：<a href="https://vote.cec.gov.tw/2026-local/zh-TW/indexM.html" target="_blank" rel="noopener">中央選舉委員會計票資訊查詢網站</a>（開票結果以中選會公告為準；議員席次為依得票推算）。
     行政區界：內政部國土測繪中心，經 <a href="https://github.com/dkaoster/taiwan-atlas" target="_blank" rel="noopener">taiwan-atlas</a> 轉製。
   </footer>
 
@@ -66,6 +80,7 @@
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="data/towns.js"></script>
   <script src="data/results.js"></script>
-  <script src="app.js?v=5"></script>
+  <script src="data/council.js"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
