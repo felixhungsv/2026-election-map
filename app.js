@@ -224,7 +224,7 @@
   }
 
   // ---- 觸控（使用 touch 事件，所有手機瀏覽器都支援）----
-  //  點一下（放開得快）：浮起並顯示，之後拖曳／縮放地圖都保留；點另一區換顯示該區，點空白處或頁面其他地方收起
+  //  點一下（放開得快）：浮起並顯示，之後拖曳／縮放地圖都保留；點另一區換顯示該區，再點同一區、點空白處或頁面其他地方收起
   //  按住（壓著超過 HOLD_MS 就顯示）：拖曳時也保留，手指全部離開才收起
   //  一開始就拖曳（還沒到 HOLD_MS 就移動）：只移動地圖，不改變目前顯示
   const HOLD_MS = 150;  // 壓住多久開始顯示
@@ -279,7 +279,9 @@
       followAnchor();
     } else if (!g.f) { // 點到地圖空白處或頁面其他地方：收起
       clearAll();
-    } else { // 點一下：浮起並顯示（保留到點其他地方）
+    } else if (selected && featCode(selected) === featCode(g.f)) { // 再點一次同一區：收起
+      clearAll();
+    } else { // 點一下：浮起並顯示（保留到點其他地方或再點一次同一區）
       selected = g.f;
       show(g.f, g.x, g.y, true);
       pinFeature(g.f);
@@ -515,7 +517,7 @@
   }
 
   if (window.matchMedia("(hover: none)").matches) {
-    document.querySelector(".hint").textContent = "點一下顯示（點其他地方收起）・按住顯示（放開收起）";
+    document.querySelector(".hint").textContent = "點一下顯示（再點一次或點其他地方收起）・按住顯示（放開收起）";
   }
 
   drawAreas();
