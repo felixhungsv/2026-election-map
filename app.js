@@ -117,8 +117,12 @@
 
   const zoom = d3.zoom().scaleExtent([1, 14])
     .translateExtent([[-80, -80], [W + 80, H + 80]])
-    .on("start", hideTooltip)
-    .on("zoom", (ev) => zoomLayer.attr("transform", ev.transform));
+    .on("zoom", (ev) => {
+      zoomLayer.attr("transform", ev.transform);
+      // 滑鼠／滾輪縮放時收起提示；觸控的移動由下方觸控手勢判斷（避免手指微晃就收起）
+      const se = ev.sourceEvent;
+      if (se && !String(se.type).startsWith("touch")) clearAll();
+    });
   svg.call(zoom).on("dblclick.zoom", null);
 
   function zoomToFeature(f) {
@@ -141,7 +145,7 @@
       .attr("d", (f) => pathOf(f)(f))
       .attr("fill", (f) => fillOf(blockOf(f)))
       .on("pointerenter", onEnter)
-      .on("pointermove", moveTooltip)
+      .on("pointermove", (ev) => { if (ev.pointerType === "mouse") positionTip(ev.clientX, ev.clientY, false); })
       .on("pointerleave", onLeave)
       .on("click", onClick);
   }
@@ -154,29 +158,114 @@
   const wrap = document.getElementById("mapWrap");
   const tip = document.getElementById("tooltip");
 
-  function onEnter(ev, f) {
+  // 浮起某區並在 (clientX, clientY) 附近顯示提示框
+  function show(f, clientX, clientY, isTouch, hint = "") {
     hoverLayer.selectAll("*").remove();
     hoverLayer.append("path").attr("class", "lifted").attr("d", pathOf(f)(f)).attr("fill", fillOf(blockOf(f)));
-    tip.innerHTML = tooltipHTML(f);
+    tip.innerHTML = tooltipHTML(f) + (hint ? `<div class="tt-hint">${hint}</div>` : "");
     tip.hidden = false;
-    moveTooltip(ev);
+    positionTip(clientX, clientY, isTouch);
   }
-  function onLeave() {
+  function hideTooltip() {
+    tip.hidden = true;
     hoverLayer.selectAll("*").remove();
+  }
+  function clearAll() {
+    selected = null;
+    if (gesture) { clearTimeout(gesture.timer); gesture = null; }
     hideTooltip();
   }
-  function hideTooltip() { tip.hidden = true; }
 
-  function moveTooltip(ev) {
+  // 滑鼠：放在游標右下；觸控：放在手指上方（避免被手指擋住），空間不足才放下方
+  function positionTip(clientX, clientY, isTouch) {
     if (tip.hidden) return;
     const r = wrap.getBoundingClientRect();
-    let x = ev.clientX - r.left + 16, y = ev.clientY - r.top + 16;
     const tw = tip.offsetWidth, th = tip.offsetHeight;
-    if (x + tw > r.width - 8) x = ev.clientX - r.left - tw - 16;
-    if (y + th > r.height - 8) y = ev.clientY - r.top - th - 16;
-    tip.style.left = Math.max(8, x) + "px";
-    tip.style.top = Math.max(8, y) + "px";
+    const px = clientX - r.left, py = clientY - r.top;
+    let x, y;
+    if (isTouch) {
+      x = px - tw / 2;
+      y = py - th - 36;
+      if (y < 8) y = py + 36;
+    } else {
+      x = px + 16; y = py + 16;
+      if (x + tw > r.width - 8) x = px - tw - 16;
+      if (y + th > r.height - 8) y = py - th - 16;
+    }
+    tip.style.left = Math.max(8, Math.min(x, r.width - tw - 8)) + "px";
+    tip.style.top = Math.max(8, Math.min(y, r.height - th - 8)) + "px";
   }
+
+  // ---- 滑鼠：移入浮起、移出收起 ----
+  function onEnter(ev, f) {
+    if (ev.pointerType !== "mouse") return;
+    show(f, ev.clientX, ev.clientY, false);
+  }
+  function onLeave(ev) {
+    if (ev.pointerType === "mouse") hideTooltip();
+  }
+
+  // ---- 觸控 ----
+  //  點一下：浮起並固定顯示，點其他地方（或地圖空白處）收起
+  //  按住：按著時浮起顯示，手指離開即收起
+  //  已選取的區域再點一次：縣市模式＝放大該縣市；鄉鎮模式＝捲到下方完整資料
+  const HOLD_MS = 350, MOVE_TOL = 10;
+  let gesture = null;   // { f, x, y, timer, held, moved }
+  let selected = null;  // 點一下後固定顯示的行政區
+  const areaOf = (el) => (el && el.classList && el.classList.contains("area") ? el.__data__ : null);
+  const sameArea = (a, b) => a && b && featCode(a) === featCode(b);
+  const touchHint = () => (mode === "county" ? "再點一次放大此縣市" : "再點一次查看完整資料");
+
+  window.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType === "mouse") return;
+    if (gesture) { // 第二根手指（雙指縮放）：取消手勢
+      clearTimeout(gesture.timer);
+      gesture.moved = true;
+      if (gesture.held) hideTooltip();
+      return;
+    }
+    const f = areaOf(ev.target);
+    gesture = { f, x: ev.clientX, y: ev.clientY, held: false, moved: false, timer: null };
+    if (f) {
+      gesture.timer = setTimeout(() => {
+        if (!gesture || gesture.moved) return;
+        gesture.held = true;
+        show(f, gesture.x, gesture.y, true);
+      }, HOLD_MS);
+    }
+  }, true);
+
+  window.addEventListener("pointermove", (ev) => {
+    if (!gesture || ev.pointerType === "mouse" || gesture.moved) return;
+    if (Math.hypot(ev.clientX - gesture.x, ev.clientY - gesture.y) > MOVE_TOL) {
+      gesture.moved = true; // 變成拖曳地圖
+      clearTimeout(gesture.timer);
+      hideTooltip();
+    }
+  }, true);
+
+  function endGesture(ev) {
+    if (!gesture || ev.pointerType === "mouse") return;
+    const g = gesture;
+    gesture = null;
+    clearTimeout(g.timer);
+    if (g.held) { // 按住後放開：收起
+      clearAll();
+    } else if (g.moved || ev.type === "pointercancel") {
+      // 拖曳或縮放：已在移動時收起
+      selected = null;
+    } else if (!g.f) { // 點到其他地方：收起
+      clearAll();
+    } else if (sameArea(selected, g.f)) { // 再點一次已選取的區域
+      activate(g.f);
+    } else { // 點一下：浮起並固定顯示
+      selected = g.f;
+      show(g.f, g.x, g.y, true, touchHint());
+    }
+  }
+  window.addEventListener("pointerup", endGesture, true);
+  window.addEventListener("pointercancel", endGesture, true);
+  svg.on("contextmenu", (ev) => ev.preventDefault());
 
   function progressText(b) {
     return b.stations != null ? `開票 ${fmt(b.reported)}/${fmt(b.stations)} 所` : "";
@@ -218,12 +307,22 @@
 
   // ---- 點選 ----
   function onClick(ev, f) {
+    if (ev.pointerType && ev.pointerType !== "mouse") return; // 觸控由上方手勢處理
+    activate(f);
+  }
+
+  function activate(f) {
     if (mode === "county") {
+      clearAll();
       setMode("town");
       pin({ type: "county", code: f.properties.COUNTYCODE });
       zoomToFeature(f);
     } else {
       pin({ type: "town", code: f.properties.TOWNCODE });
+      if (selected) { // 觸控：捲到下方詳細資料
+        clearAll();
+        document.getElementById("detailCard").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }
   }
 
@@ -361,7 +460,7 @@
     if (m === mode) return;
     mode = m;
     modeButtons.forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === m)));
-    hideTooltip();
+    clearAll();
     drawAreas();
   }
   modeButtons.forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
@@ -403,6 +502,10 @@
       s.onerror = () => s.remove();
       document.body.appendChild(s);
     }, 60000);
+  }
+
+  if (window.matchMedia("(hover: none)").matches) {
+    document.querySelector(".hint").textContent = "點一下查看・按住預覽、放開收起・選取後再點一次放大";
   }
 
   drawAreas();

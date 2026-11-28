@@ -244,3 +244,7 @@ details.card[open] summary { margin-bottom: 10px; }
 
 /* 尚未開票：用深色細框，讓小島嶼（如連江縣）也看得見 */
 .area[fill="url(#nodata)"] { stroke: var(--nodata-stripe); }
+
+/* 觸控：避免長按跳出選單／選取文字 */
+#map { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.tt-hint { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; }
