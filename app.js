@@ -119,9 +119,9 @@
     .translateExtent([[-80, -80], [W + 80, H + 80]])
     .on("zoom", (ev) => {
       zoomLayer.attr("transform", ev.transform);
-      // 滑鼠／滾輪縮放時收起提示；觸控的移動由下方觸控手勢判斷（避免手指微晃就收起）
       const se = ev.sourceEvent;
-      if (se && !String(se.type).startsWith("touch")) clearAll();
+      if (se && !String(se.type).startsWith("touch")) clearAll(); // 滑鼠拖曳／滾輪：收起
+      else followAnchor(); // 觸控拖曳／縮放：資料框跟著地圖上的位置移動，不收起
     });
   svg.call(zoom).on("dblclick.zoom", null);
 
@@ -158,16 +158,34 @@
   const wrap = document.getElementById("mapWrap");
   const tip = document.getElementById("tooltip");
 
+  // 提示框錨點（地圖座標），觸控拖曳／縮放時讓提示框跟著該位置移動
+  let anchor = null;
+  const clientToMap = (x, y) => {
+    const p = new DOMPoint(x, y).matrixTransform(zoomLayer.node().getScreenCTM().inverse());
+    return [p.x, p.y];
+  };
+  const mapToClient = ([x, y]) => {
+    const p = new DOMPoint(x, y).matrixTransform(zoomLayer.node().getScreenCTM());
+    return [p.x, p.y];
+  };
+  function followAnchor() {
+    if (tip.hidden || !anchor) return;
+    const [x, y] = mapToClient(anchor.pt);
+    positionTip(x, y, anchor.touch);
+  }
+
   // 浮起某區並在 (clientX, clientY) 附近顯示提示框
-  function show(f, clientX, clientY, isTouch, hint = "") {
+  function show(f, clientX, clientY, isTouch) {
     hoverLayer.selectAll("*").remove();
     hoverLayer.append("path").attr("class", "lifted").attr("d", pathOf(f)(f)).attr("fill", fillOf(blockOf(f)));
-    tip.innerHTML = tooltipHTML(f) + (hint ? `<div class="tt-hint">${hint}</div>` : "");
+    tip.innerHTML = tooltipHTML(f);
     tip.hidden = false;
+    anchor = { pt: clientToMap(clientX, clientY), touch: isTouch };
     positionTip(clientX, clientY, isTouch);
   }
   function hideTooltip() {
     tip.hidden = true;
+    anchor = null;
     hoverLayer.selectAll("*").remove();
   }
   function clearAll() {
@@ -206,11 +224,13 @@
   }
 
   // ---- 觸控（使用 touch 事件，所有手機瀏覽器都支援）----
-  //  點一下：浮起並顯示資料（下方詳細資料同步更新），點其他地方收起
-  //  按住：按著時浮起顯示，手指離開即收起
-  //  拖曳／雙指縮放：只移動地圖，不顯示
-  const HOLD_MS = 350, MOVE_TOL = 10;
-  let gesture = null;    // { f, x, y, timer, held, moved }
+  //  點一下（放開得快）：浮起並顯示，之後拖曳／縮放地圖都保留；點另一區換顯示該區，點空白處或頁面其他地方收起
+  //  按住（壓著超過 HOLD_MS 就顯示）：拖曳時也保留，手指全部離開才收起
+  //  一開始就拖曳（還沒到 HOLD_MS 就移動）：只移動地圖，不改變目前顯示
+  const HOLD_MS = 150;  // 壓住多久開始顯示
+  const TAP_MAX = 300;  // 在這之前放開且沒移動＝點一下（保留顯示）；超過＝按住（放開收起）
+  const MOVE_TOL = 10;
+  let gesture = null;    // { f, x, y, t0, timer, held, moved }
   let selected = null;   // 點一下後顯示中的行政區
   let lastTouchAt = 0;   // 觸控後瀏覽器會補發 click，用來忽略它
   const areaOf = (el) => (el && el.classList && el.classList.contains("area") ? el.__data__ : null);
@@ -218,17 +238,16 @@
 
   window.addEventListener("touchstart", (ev) => {
     lastTouchAt = Date.now();
-    if (ev.touches.length > 1) { // 第二根手指：雙指縮放
-      if (gesture) {
+    if (ev.touches.length > 1) { // 第二根手指（雙指縮放）：已顯示的保留，尚未顯示的取消
+      if (gesture && !gesture.held) {
         clearTimeout(gesture.timer);
         gesture.moved = true;
-        if (gesture.held) hideTooltip();
       }
       return;
     }
     const t = ev.touches[0];
     const f = areaOf(ev.target);
-    gesture = { f, x: t.clientX, y: t.clientY, held: false, moved: false, timer: null };
+    gesture = { f, x: t.clientX, y: t.clientY, t0: Date.now(), held: false, moved: false, timer: null };
     if (f) {
       gesture.timer = setTimeout(() => {
         if (!gesture || gesture.moved) return;
@@ -239,13 +258,11 @@
   }, cap);
 
   window.addEventListener("touchmove", (ev) => {
-    if (!gesture || gesture.moved) return;
+    if (!gesture || gesture.moved || gesture.held) return;
     const t = ev.touches[0];
     if (t && Math.hypot(t.clientX - gesture.x, t.clientY - gesture.y) > MOVE_TOL) {
-      gesture.moved = true; // 變成拖曳地圖
+      gesture.moved = true; // 變成單純拖曳地圖
       clearTimeout(gesture.timer);
-      hideTooltip();
-      selected = null;
     }
   }, cap);
 
@@ -255,11 +272,14 @@
     const g = gesture;
     gesture = null;
     clearTimeout(g.timer);
-    if (g.held || g.moved || ev.type === "touchcancel") { // 按住後放開、拖曳、被系統中斷：收起
+    const quick = Date.now() - g.t0 < TAP_MAX;
+    if (g.held && !(quick && !g.moved)) { // 按住後放開：收起
       clearAll();
+    } else if (g.moved || ev.type === "touchcancel") { // 單純拖曳／縮放：不改變目前顯示
+      followAnchor();
     } else if (!g.f) { // 點到地圖空白處或頁面其他地方：收起
       clearAll();
-    } else { // 點一下：浮起並顯示
+    } else { // 點一下：浮起並顯示（保留到點其他地方）
       selected = g.f;
       show(g.f, g.x, g.y, true);
       pinFeature(g.f);
@@ -495,7 +515,7 @@
   }
 
   if (window.matchMedia("(hover: none)").matches) {
-    document.querySelector(".hint").textContent = "點一下查看、點其他地方收起・按住預覽、放開收起・雙指縮放";
+    document.querySelector(".hint").textContent = "點一下顯示（點其他地方收起）・按住顯示（放開收起）";
   }
 
   drawAreas();
